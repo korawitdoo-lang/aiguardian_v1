@@ -1,0 +1,63 @@
+# Environment & Secrets (NEVER commit real credentials)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+secrets/
+**/secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/build/
+.vite/
+*.tsbuildinfo
+
+# Local Databases, Vector Stores, Backups & Runtime Artifacts
+data/
+mysql_data/
+chroma_data/
+uploads/
+exports/
+scan_reports/
+backups/
+*.zip
+*.dump
+*.dump.sha256
+*.sqlite
+*.sqlite3
+*.db
+
+# Logs
+logs/
+*.log
+
+# Internal Project Documents (keep out of GitHub)
+PROJECT PROMPT.pdf
+PROJECT PROMPT2.pdf
+แบบประเมินโครงการ_STD_AI_GUARDIAN_V2.docx
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
