@@ -43,7 +43,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         settings = get_settings()
         path = request.url.path
 
-        if path.endswith("/health/live") or path.endswith("/health/ready"):
+        # Static UI files are not rate limited.
+        if not path.startswith("/api/") or path.endswith("/health/live") or path.endswith("/health/ready"):
             return await call_next(request)
 
         client_ip = request.client.host if request.client else "unknown"
