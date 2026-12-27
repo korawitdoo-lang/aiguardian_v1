@@ -48,7 +48,7 @@
 
 ## 3. Deploy Frontend บน Vercel
 
-1. แก้ไขค่า destination ใน [`frontend/vercel.json`](../frontend/vercel.json) จาก `REPLACE_WITH_YOUR_RAILWAY_BACKEND_DOMAIN.up.railway.app` เป็นโดเมนจริงของ Railway Backend
+1. แก้ไขค่า destination ใน [`vercel.json`](../vercel.json) และ [`frontend/vercel.json`](../frontend/vercel.json) จาก `replace-with-your-railway-domain.up.railway.app` เป็นโดเมนจริงของ Railway Backend
 2. นำเข้า GitHub Repo บน Vercel โดยตั้ง:
    - **Root Directory:** `frontend`
    - **Framework Preset:** `Vite`
