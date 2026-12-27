@@ -77,17 +77,35 @@ def create_app() -> FastAPI:
     return app
 
 
+_SPA_EXCLUDED_PATHS = frozenset({"docs", "redoc", "openapi.json"})
+
+
 def _serve_frontend(app: FastAPI, root: Path) -> None:
-    """Serve the built UI, falling back to index.html for client-side routes."""
+    """Serve the built UI with cache headers and explicit 404s for API/disabled docs paths."""
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def frontend(full_path: str) -> FileResponse:
-        if full_path == "api" or full_path.startswith("api/"):
+        normalized = full_path.strip("/")
+        if (
+            normalized == "api"
+            or normalized.startswith("api/")
+            or normalized in _SPA_EXCLUDED_PATHS
+        ):
             raise HTTPException(status_code=404, detail="Not Found")
-        file = (root / full_path).resolve()
-        if not (file.is_relative_to(root) and file.is_file()):
+
+        file = (root / normalized).resolve()
+        is_static_file = file.is_relative_to(root) and file.is_file()
+        if not is_static_file:
             file = root / "index.html"
-        return FileResponse(file)
+
+        if is_static_file and normalized.startswith("assets/"):
+            cache_control = "public, max-age=31536000, immutable"
+        elif is_static_file and file.name != "index.html":
+            cache_control = "public, max-age=86400"
+        else:
+            cache_control = "no-cache"
+
+        return FileResponse(file, headers={"Cache-Control": cache_control})
 
 
 app = create_app()

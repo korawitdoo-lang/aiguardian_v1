@@ -228,9 +228,9 @@ export const LoginPage: React.FC = () => {
             </button>
           </form>
 
-          <div className="mt-6 flex items-center justify-center gap-1.5 border-t border-navy/[0.06] pt-4 text-[11px] text-slate-500">
-            <ShieldCheck className="h-3.5 w-3.5 text-emeraldBrand" />
-            <span>PostgreSQL 16 · HttpOnly Cookie · CSRF Protected</span>
+          <div className="mt-6 flex items-center justify-center gap-1.5 border-t border-navy/[0.06] pt-4 text-[10.5px] text-slate-500 sm:text-[11px]">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emeraldBrand" />
+            <span className="whitespace-nowrap">PostgreSQL · HttpOnly Cookie · CSRF Protected</span>
           </div>
         </div>
       </div>

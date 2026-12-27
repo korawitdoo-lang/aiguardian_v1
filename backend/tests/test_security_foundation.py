@@ -291,3 +291,48 @@ def test_rate_limiter_prunes_stale_buckets(monkeypatch: pytest.MonkeyPatch) -> N
     assert limiter.allow("new-ip", 5, window_seconds=60)[0] is True
     # Pruning ran on the 2nd call, evicting the expired bucket ("old-ip")
     assert limiter.bucket_count() == 1
+
+
+def test_spa_static_serving_cache_headers_and_404_guards(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.main import create_app
+
+    assets_dir = tmp_path / "assets"
+    assets_dir.mkdir()
+    (tmp_path / "index.html").write_text("<html><body>app</body></html>", encoding="utf-8")
+    (tmp_path / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
+    (assets_dir / "app-abc123.js").write_text("console.log('ok')", encoding="utf-8")
+
+    monkeypatch.setenv("STATIC_DIR", str(tmp_path))
+    app = create_app()
+    with TestClient(app) as c:
+        spa = c.get("/dashboard")
+        assert spa.status_code == 200
+        assert spa.headers["Cache-Control"] == "no-cache"
+
+        hashed = c.get("/assets/app-abc123.js")
+        assert hashed.status_code == 200
+        assert "immutable" in hashed.headers["Cache-Control"]
+
+        robots = c.get("/robots.txt")
+        assert robots.status_code == 200
+        assert "max-age=86400" in robots.headers["Cache-Control"]
+
+        assert c.get("/api/v1/unknown").status_code == 404
+
+    # In production mode, FastAPI disables /docs, /redoc, /openapi.json and catch-all returns explicit 404
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("SESSION_COOKIE_SECURE", "true")
+    monkeypatch.setenv("SESSION_SECRET_KEY", "a" * 64)
+    monkeypatch.setenv("CSRF_SECRET_KEY", "b" * 64)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@postgres:5432/std_guardian_prod")
+    get_settings.cache_clear()
+    try:
+        prod_app = create_app()
+        with TestClient(prod_app) as pc:
+            for blocked in ("/docs", "/redoc", "/openapi.json", "/api/v1/unknown"):
+                assert pc.get(blocked).status_code == 404
+    finally:
+        monkeypatch.setenv("APP_ENV", "test")
+        monkeypatch.setenv("SESSION_COOKIE_SECURE", "false")
+        monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
+        get_settings.cache_clear()
