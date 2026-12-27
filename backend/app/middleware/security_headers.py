@@ -22,10 +22,16 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
-        )
-        response.headers["Cache-Control"] = "no-store"
+        csp = "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        else:
+            # The UI loads Google Fonts and sets inline styles (charts).
+            csp += (
+                "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"
+                "; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:"
+            )
+        response.headers["Content-Security-Policy"] = csp
         if settings.app_env == "production":
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         return response
