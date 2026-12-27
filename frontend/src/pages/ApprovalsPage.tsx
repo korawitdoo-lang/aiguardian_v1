@@ -97,20 +97,37 @@ export const ApprovalsPage: React.FC = () => {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {STATUS_FILTERS.map((st) => (
-          <button
-            key={st}
-            type="button"
-            onClick={() => setFilter(st)}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-              filter === st
-                ? 'border-navy bg-navy text-white dark:border-cyanBrand dark:bg-cyanBrand dark:text-navy'
-                : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-navy-surface dark:text-slate-300'
-            }`}
-          >
-            {st}
-          </button>
-        ))}
+        {STATUS_FILTERS.map((st) => {
+          const count =
+            st === 'All'
+              ? items.length
+              : items.filter((i) => i.approval_status === st).length;
+          return (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setFilter(st)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                filter === st
+                  ? 'border-navy bg-navy text-white dark:border-cyanBrand dark:bg-cyanBrand dark:text-navy'
+                  : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-navy-surface dark:text-slate-300'
+              }`}
+            >
+              <span>{st}</span>
+              <span
+                className={`tabular-nums rounded-full px-1.5 py-[0.5px] text-[10px] font-bold ${
+                  filter === st
+                    ? 'bg-white/20 text-white dark:bg-navy/20 dark:text-navy'
+                    : count > 0
+                      ? 'bg-cyanBrand/15 text-cyanBrand-dark dark:text-cyanBrand'
+                      : 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">

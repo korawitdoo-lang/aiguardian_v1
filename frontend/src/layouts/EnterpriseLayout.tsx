@@ -62,7 +62,7 @@ interface NavGroup {
 export const EnterpriseLayout: React.FC = () => {
   const { t, lang, setLang } = useI18n();
   const { theme, toggleTheme } = useTheme();
-  const { user, pendingApprovalCount, logout } = useAuth();
+  const { user, pendingApprovalCount, openTicketCount, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -82,7 +82,7 @@ export const EnterpriseLayout: React.FC = () => {
       labelKey: 'navItOps',
       items: [
         { to: '/it-ops', labelKey: 'itOpsCenter', icon: ServerCog },
-        { to: '/helpdesk', labelKey: 'helpdesk', icon: Ticket },
+        { to: '/helpdesk', labelKey: 'helpdesk', icon: Ticket, badge: openTicketCount },
         { to: '/assets', labelKey: 'assets', icon: HardDrive },
         { to: '/qr-scanner', labelKey: 'qrScanner', icon: QrCode },
         { to: '/knowledge-base', labelKey: 'knowledgeBase', icon: BookOpen },
@@ -208,7 +208,13 @@ export const EnterpriseLayout: React.FC = () => {
                           <span className="truncate">{t[item.labelKey]}</span>
                         </span>
                         {typeof item.badge === 'number' && item.badge > 0 && (
-                          <span className="tabular-nums rounded-full bg-warningBrand px-1.5 py-[1px] text-[10px] font-bold text-navy">
+                          <span
+                            className={`tabular-nums rounded-full px-1.5 py-[1px] text-[10px] font-bold ${
+                              item.prominent
+                                ? 'bg-warningBrand text-navy'
+                                : 'bg-cyanBrand text-navy'
+                            }`}
+                          >
                             {item.badge}
                           </span>
                         )}

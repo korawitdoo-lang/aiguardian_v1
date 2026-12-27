@@ -8,8 +8,19 @@ import { api } from '../services/api';
 import { useAuth } from '../stores/AuthContext';
 import type { TicketItem } from '../types';
 
+const TICKET_STATUS_FILTERS = ['All', 'open', 'in_progress', 'pending_user', 'resolved', 'closed'] as const;
+
+function formatThaiDateTime(raw: string): string {
+  const iso = raw.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(raw) ? raw : `${raw}Z`;
+  return new Date(iso).toLocaleString('th-TH', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'Asia/Bangkok',
+  });
+}
+
 export const HelpdeskPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, refreshPendingCount } = useAuth();
   const canUpdate =
     user?.role_code === 'project_owner' ||
     user?.role_code === 'it_admin' ||
@@ -18,6 +29,7 @@ export const HelpdeskPage: React.FC = () => {
   const canCreate = user?.permissions.includes('ticket:create') ?? true;
 
   const [tickets, setTickets] = useState<TicketItem[]>([]);
+  const [statusFilter, setStatusFilter] = useState<string>('All');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -37,6 +49,7 @@ export const HelpdeskPage: React.FC = () => {
     setLoading(true);
     try {
       setTickets(await api.listTickets());
+      await refreshPendingCount();
     } catch (err) {
       setNotice({ type: 'err', text: err instanceof Error ? err.message : 'โหลดรายการ Ticket ไม่สำเร็จ' });
     } finally {
@@ -47,6 +60,9 @@ export const HelpdeskPage: React.FC = () => {
   useEffect(() => {
     void loadTickets();
   }, []);
+
+  const filteredTickets =
+    statusFilter === 'All' ? tickets : tickets.filter((t) => t.status === statusFilter);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,7 +107,7 @@ export const HelpdeskPage: React.FC = () => {
     { key: 'description', header: 'Description', className: 'max-w-xs' },
     { key: 'priority', header: 'Priority', render: (r) => <StatusBadge value={r.priority} /> },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge value={r.status} /> },
-    { key: 'created_date', header: 'Created', render: (r) => <span className="font-mono text-xs">{new Date(r.created_date).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })}</span> },
+    { key: 'created_date', header: 'Created', render: (r) => <span className="font-mono text-xs">{formatThaiDateTime(r.created_date)}</span> },
     {
       key: 'actions',
       header: 'Actions',
@@ -149,11 +165,45 @@ export const HelpdeskPage: React.FC = () => {
         </div>
       )}
 
+      <div className="flex flex-wrap gap-2">
+        {TICKET_STATUS_FILTERS.map((st) => {
+          const count =
+            st === 'All'
+              ? tickets.length
+              : tickets.filter((t) => t.status === st).length;
+          return (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                statusFilter === st
+                  ? 'border-navy bg-navy text-white dark:border-cyanBrand dark:bg-cyanBrand dark:text-navy'
+                  : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-navy-surface dark:text-slate-300'
+              }`}
+            >
+              <span>{st}</span>
+              <span
+                className={`tabular-nums rounded-full px-1.5 py-[0.5px] text-[10px] font-bold ${
+                  statusFilter === st
+                    ? 'bg-white/20 text-white dark:bg-navy/20 dark:text-navy'
+                    : count > 0
+                      ? 'bg-cyanBrand/15 text-cyanBrand-dark dark:text-cyanBrand'
+                      : 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       <DataTable
         columns={columns}
-        data={tickets}
+        data={filteredTickets}
         searchPlaceholder="ค้นหา Ticket ID, หมวดหมู่, แผนก..."
-        emptyText={loading ? 'กำลังโหลดข้อมูลจาก PostgreSQL...' : 'ยังไม่มีรายการ Ticket ในระบบ'}
+        emptyText={loading ? 'กำลังโหลดข้อมูลจาก PostgreSQL...' : 'ยังไม่มีรายการ Ticket ในสถานะนี้'}
       />
 
       <Modal open={createOpen} title="สร้าง IT Ticket ใหม่" onClose={() => setCreateOpen(false)}>
