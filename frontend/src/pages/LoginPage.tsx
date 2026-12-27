@@ -60,16 +60,14 @@ export const LoginPage: React.FC = () => {
           <div className="absolute inset-32 rounded-full border border-emeraldBrand/[0.09]" />
         </div>
 
-        <div className="relative flex items-center gap-3.5">
-          <BrandMark size="lg" />
-          <div>
-            <h1 className="text-[19px] font-semibold tracking-[-0.02em] text-white">
-              STD AI GUARDIAN
-            </h1>
-            <p className="font-mono text-[10.5px] tracking-[0.12em] text-cyanBrand/90">
-              V2.0 · HUMAN-CONTROLLED PLATFORM
-            </p>
-          </div>
+        <div className="relative flex flex-col items-center text-center">
+          <BrandMark size="2xl" />
+          <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-white">
+            STD AI GUARDIAN
+          </h1>
+          <p className="mt-1 font-mono text-[10.5px] tracking-[0.14em] text-cyanBrand/90">
+            V2.0 · HUMAN-CONTROLLED PLATFORM
+          </p>
         </div>
 
         <div className="relative max-w-md space-y-6">
@@ -119,14 +117,12 @@ export const LoginPage: React.FC = () => {
               '0 30px 70px -20px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
           }}
         >
-          <div className="mb-7 flex items-center gap-3 lg:hidden">
-            <BrandMark size="md" />
-            <div>
-              <p className="text-[15px] font-semibold text-navy">STD AI GUARDIAN V2.0</p>
-              <p className="font-mono text-[10px] tracking-wider text-cyanBrand-dark">
-                ENTERPRISE SECURITY
-              </p>
-            </div>
+          <div className="mb-6 flex flex-col items-center text-center lg:hidden">
+            <BrandMark size="xl" />
+            <p className="mt-3 text-[16px] font-semibold text-navy">STD AI GUARDIAN V2.0</p>
+            <p className="font-mono text-[10px] tracking-wider text-cyanBrand-dark">
+              ENTERPRISE SECURITY
+            </p>
           </div>
 
           <div className="mb-7">

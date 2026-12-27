@@ -1,32 +1,27 @@
 import React from 'react';
 
 interface BrandMarkProps {
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  className?: string;
 }
 
-const CONTAINER_SIZES = {
-  sm: 'h-8 w-8 rounded-[10px] p-1',
-  md: 'h-9 w-9 rounded-[11px] p-1',
-  lg: 'h-12 w-12 rounded-[14px] p-1.5',
+const SIZES: Record<NonNullable<BrandMarkProps['size']>, string> = {
+  sm: 'h-8 w-8',
+  md: 'h-10 w-10',
+  lg: 'h-14 w-14',
+  xl: 'h-20 w-20',
+  '2xl': 'h-24 w-24',
 };
 
 /**
- * STD AI GUARDIAN logo emblem sourced from stdprod.com/images/Korn.ico.
- * Framed in a clean frosted squircle so the dark-ring & crimson K mark reads sharply
- * on both the dark sidebar and light login surfaces.
+ * Pure transparent PNG logo emblem (no white card or border wrapper).
+ * Sourced from high-resolution master PNG (512x512 Retina export).
  */
-export const BrandMark: React.FC<BrandMarkProps> = ({ size = 'md' }) => (
-  <div
-    className={`relative flex shrink-0 items-center justify-center bg-white ring-1 ring-white/40 ${CONTAINER_SIZES[size]}`}
-    style={{
-      boxShadow:
-        '0 6px 18px -6px rgba(11, 20, 36, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
-    }}
-  >
-    <img
-      src="/logo.png"
-      alt="STD AI GUARDIAN Logo"
-      className="h-full w-full object-contain"
-    />
-  </div>
+export const BrandMark: React.FC<BrandMarkProps> = ({ size = 'md', className = '' }) => (
+  <img
+    src="/logo.png"
+    alt="STD AI GUARDIAN Logo"
+    className={`shrink-0 select-none object-contain drop-shadow-[0_8px_18px_rgba(0,0,0,0.32)] ${SIZES[size]} ${className}`}
+    draggable={false}
+  />
 );

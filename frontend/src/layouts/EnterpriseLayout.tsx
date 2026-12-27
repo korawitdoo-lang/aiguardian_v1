@@ -128,26 +128,22 @@ export const EnterpriseLayout: React.FC = () => {
   const sidebarContent = (
     <div className="guardian-sidebar flex h-full flex-col text-slate-200">
       {/* Brand Header */}
-      <div className="flex items-center justify-between px-4 pb-3.5 pt-4">
-        <div className="flex items-center gap-2.5">
-          <BrandMark size="md" />
-          <div className="min-w-0">
-            <p className="truncate text-[13px] font-semibold tracking-[-0.015em] text-white">
-              {t.appName}
-            </p>
-            <p className="font-mono text-[10px] tracking-[0.06em] text-cyanBrand/90">
-              V2.0 · CONTROL
-            </p>
-          </div>
-        </div>
+      <div className="relative flex flex-col items-center px-4 pb-4 pt-6 text-center">
         <button
           type="button"
           onClick={() => setSidebarOpen(false)}
-          className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
+          className="absolute right-3 top-3 rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
           aria-label="Close sidebar"
         >
           <X className="h-4 w-4" />
         </button>
+        <BrandMark size="xl" />
+        <p className="mt-3 text-[15px] font-semibold tracking-[-0.015em] text-white">
+          {t.appName}
+        </p>
+        <p className="mt-0.5 font-mono text-[10px] tracking-[0.1em] text-cyanBrand/90">
+          V2.0 · CONTROL
+        </p>
       </div>
 
       {/* Hairline divider */}
