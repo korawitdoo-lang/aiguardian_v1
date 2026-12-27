@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.logging_redaction import sanitize_value
@@ -11,6 +11,8 @@ from app.core.security import canonicalize_payload, sha256_hex, utcnow
 from app.models.audit import AuditLog
 
 GENESIS_HASH = "0" * 64
+# Stable 64-bit key used to serialize append-only hash chain writes on PostgreSQL.
+_AUDIT_CHAIN_ADVISORY_LOCK_KEY = 724091523
 
 
 def _compute_record_hash(
@@ -44,6 +46,12 @@ def _compute_record_hash(
     return sha256_hex(body)
 
 
+def _acquire_chain_lock(db: Session) -> None:
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _AUDIT_CHAIN_ADVISORY_LOCK_KEY})
+
+
 def log_audit_event(
     db: Session,
     *,
@@ -59,6 +67,8 @@ def log_audit_event(
     details: dict[str, Any] | None = None,
     commit: bool = True,
 ) -> AuditLog:
+    # Serialize concurrent audit writers on PostgreSQL so prev_hash never forks.
+    _acquire_chain_lock(db)
     last_row = db.execute(select(AuditLog).order_by(AuditLog.id.desc()).limit(1)).scalar_one_or_none()
     prev_hash = last_row.record_hash if last_row else GENESIS_HASH
 
@@ -106,11 +116,13 @@ def log_audit_event(
 
 
 def verify_audit_chain(db: Session) -> dict[str, Any]:
-    rows = db.execute(select(AuditLog).order_by(AuditLog.id.asc())).scalars().all()
+    stmt = select(AuditLog).order_by(AuditLog.id.asc()).execution_options(yield_per=500)
     expected_prev = GENESIS_HASH
-    for row in rows:
+    checked = 0
+    for row in db.execute(stmt).scalars():
+        checked += 1
         if row.prev_hash != expected_prev:
-            return {"valid": False, "checked": len(rows), "broken_at_id": row.id, "reason": "prev_hash_mismatch"}
+            return {"valid": False, "checked": checked, "broken_at_id": row.id, "reason": "prev_hash_mismatch"}
         recomputed = _compute_record_hash(
             prev_hash=row.prev_hash,
             event_uuid=row.event_uuid,
@@ -125,6 +137,6 @@ def verify_audit_chain(db: Session) -> dict[str, Any]:
             created_at_iso=row.created_at.isoformat(),
         )
         if recomputed != row.record_hash:
-            return {"valid": False, "checked": len(rows), "broken_at_id": row.id, "reason": "record_hash_mismatch"}
+            return {"valid": False, "checked": checked, "broken_at_id": row.id, "reason": "record_hash_mismatch"}
         expected_prev = row.record_hash
-    return {"valid": True, "checked": len(rows), "broken_at_id": None, "reason": None}
+    return {"valid": True, "checked": checked, "broken_at_id": None, "reason": None}

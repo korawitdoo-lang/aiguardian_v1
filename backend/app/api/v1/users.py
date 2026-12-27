@@ -141,6 +141,9 @@ def update_user(
         user.position = payload.position.strip()
     if payload.account_status is not None:
         user.account_status = payload.account_status
+        if payload.account_status == "active":
+            user.failed_login_attempts = 0
+            user.locked_until = None
     if payload.role_code is not None:
         role = db.execute(select(Role).where(Role.code == payload.role_code)).scalar_one_or_none()
         if role is None:

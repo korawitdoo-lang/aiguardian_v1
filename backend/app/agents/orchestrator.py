@@ -174,6 +174,7 @@ def handle_chat_turn(
             ),
             untrusted_user_message=screened.redacted_text,
             fallback_text=fallback_msg,
+            db=db,
         )
         ext_called = provider.startswith("openai:")
         execution.status = "completed"

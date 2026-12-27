@@ -116,11 +116,11 @@ def run_mock_scan(scanner_type: str, target: str) -> list[dict[str, Any]]:
             "details": {"scanner": "nmap", "mode": "mock", "port": 8080, "service": "http-proxy"},
         },
         {
-            "event_type": "Database Port Reachable (3306/tcp)",
-            "target": f"{safe_target}:3306",
+            "event_type": "Database Port Reachable (5432/tcp)",
+            "target": f"{safe_target}:5432",
             "risk_level": "Critical",
-            "recommended_action": "Block external/app-tier-bypass access to MySQL; isolate in data_net.",
-            "details": {"scanner": "nmap", "mode": "mock", "port": 3306, "service": "mysql"},
+            "recommended_action": "Block external/app-tier-bypass access to PostgreSQL; isolate in data_net.",
+            "details": {"scanner": "nmap", "mode": "mock", "port": 5432, "service": "postgresql"},
         },
     ]
 

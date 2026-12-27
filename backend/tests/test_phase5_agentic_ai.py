@@ -216,3 +216,39 @@ def test_strict_internal_grounding_and_external_gate(client: TestClient) -> None
     assert deny_users.status_code == 200
     assert deny_users.json()["status"] == "failed"
     assert deny_users.json()["external_api_called"] is False
+
+
+def test_dashboard_agent_matches_api_excluding_false_positive(client: TestClient, db_session: Session) -> None:
+    db_session.add_all([
+        SecurityEvent(
+            event_id="SEC-FP-1",
+            event_type="False Alarm",
+            source="IDS",
+            target="10.10.50.1",
+            risk_level="Critical",
+            security_status="false_positive",
+        ),
+        SecurityEvent(
+            event_id="SEC-REAL-1",
+            event_type="Real Vuln",
+            source="IDS",
+            target="10.10.50.2",
+            risk_level="Critical",
+            security_status="open",
+        ),
+    ])
+    db_session.commit()
+
+    csrf = _login(client, "owner@stdproduction.co.th", "OwnerStrong!2026")
+    api_summary = client.get("/api/v1/dashboard/summary").json()
+    assert api_summary["critical_vulnerabilities"] == 1
+
+    sess = client.post("/api/v1/chat/sessions", headers={"X-CSRF-Token": csrf}, json={"title": "KPI Sync"})
+    sid = sess.json()["session_uuid"]
+    turn = client.post(
+        f"/api/v1/chat/sessions/{sid}/messages",
+        headers={"X-CSRF-Token": csrf},
+        json={"content": "สรุปภาพรวมระบบวันนี้"},
+    )
+    assert turn.status_code == 200
+    assert "Critical: 1" in turn.json()["reply_text"]

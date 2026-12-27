@@ -237,3 +237,43 @@ def test_demo_seed_refuses_production_env(db_session: Session, monkeypatch: pyte
         monkeypatch.setenv("SESSION_COOKIE_SECURE", "false")
         monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
         get_settings.cache_clear()
+
+
+def test_admin_unlock_resets_lockout_state(client: TestClient) -> None:
+    # Trigger lockout on employee account
+    for _ in range(5):
+        client.post("/api/v1/auth/login", json={"email": "emp@stdproduction.co.th", "password": "wrong"})
+    locked = client.post("/api/v1/auth/login", json={"email": "emp@stdproduction.co.th", "password": "EmpStrong!2026"})
+    assert locked.status_code == 401
+    assert "locked" in locked.json()["detail"].lower()
+
+    # Admin sets account_status='active' -> must clear failed_login_attempts and locked_until
+    owner_csrf = _login(client, "owner@stdproduction.co.th", "OwnerStrong!2026")
+    users = client.get("/api/v1/admin/users").json()
+    emp_id = next(u["id"] for u in users if u["email"] == "emp@stdproduction.co.th")
+    unlock = client.patch(
+        f"/api/v1/admin/users/{emp_id}",
+        headers={"X-CSRF-Token": owner_csrf},
+        json={"account_status": "active"},
+    )
+    assert unlock.status_code == 200
+    client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": owner_csrf})
+
+    ok_login = client.post("/api/v1/auth/login", json={"email": "emp@stdproduction.co.th", "password": "EmpStrong!2026"})
+    assert ok_login.status_code == 200
+
+
+def test_llm_client_reads_encrypted_system_setting(db_session: Session) -> None:
+    from app.agents.llm_client import _resolve_openai_api_key
+    from app.core.encryption import encrypt_field
+    from app.models import SystemSetting
+
+    db_session.add(
+        SystemSetting(
+            setting_key="openai_api_key",
+            setting_value_enc=encrypt_field("sk-from-db-settings-9999"),
+            is_secret=True,
+        )
+    )
+    db_session.commit()
+    assert _resolve_openai_api_key(db_session) == "sk-from-db-settings-9999"

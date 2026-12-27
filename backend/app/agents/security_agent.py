@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.agents.it_ops_agent import AgentOutcome
 from app.agents.tool_registry import authorize_and_log_tool, record_tool_outcome
+from app.core.exceptions import BadRequestError, ForbiddenError
 from app.models.security_ops import AuthorizedScanScope, SecurityEvent
 from app.models.user import User
 from app.services.approval_service import create_approval_request
+from app.workers.scanner_adapter import assert_target_within_scope, validate_scan_target
 
 AGENT_NAME = "security_agent"
 _TARGET_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?\b")
@@ -61,13 +63,54 @@ def run_security_agent(
     # 2) Active Scan Proposal (Nmap / OWASP ZAP) — NEVER auto-executes; ALWAYS routes to HITL
     if any(k in low for k in ("nmap", "owasp", "zap", "สแกน", "scan port", "vulnerability scan")):
         is_zap = "zap" in low or "owasp" in low
+        scanner_type = "owasp_zap" if is_zap else "nmap"
         tool_name = "security.run_zap_scan" if is_zap else "security.run_nmap_scan"
         target_match = _TARGET_RE.search(message)
-        target = target_match.group(0) if target_match else "unspecified-scope-required"
+        raw_target = target_match.group(0) if target_match else "unspecified-scope-required"
 
         authorize_and_log_tool(
             db, execution_id=execution_id, agent_name=AGENT_NAME, tool_name=tool_name,
-            user=user, args={"target": target, "scanner": "zap" if is_zap else "nmap"}, request_id=request_id,
+            user=user, args={"target": raw_target, "scanner": scanner_type}, request_id=request_id,
+        )
+
+        # Match an active AuthorizedScanScope so the approval payload aligns 1:1 with /security/scans/execute
+        matched_scope: AuthorizedScanScope | None = None
+        safe_target = raw_target
+        if target_match:
+            try:
+                safe_target = validate_scan_target(raw_target)
+                scopes = db.execute(
+                    select(AuthorizedScanScope)
+                    .where(
+                        AuthorizedScanScope.scanner_type == scanner_type,
+                        AuthorizedScanScope.is_active.is_(True),
+                    )
+                    .order_by(AuthorizedScanScope.id.desc())
+                ).scalars().all()
+                for sc in scopes:
+                    try:
+                        assert_target_within_scope(safe_target, sc)
+                        matched_scope = sc
+                        break
+                    except (BadRequestError, ForbiddenError):
+                        continue
+            except (BadRequestError, ForbiddenError):
+                safe_target = raw_target
+
+        # Canonical payload matches POST /api/v1/security/scans/execute when a valid scope is found
+        canonical_payload = (
+            {
+                "scan_scope_id": matched_scope.id,
+                "scanner_type": scanner_type,
+                "target": safe_target,
+            }
+            if matched_scope is not None
+            else {
+                "scan_scope_id": None,
+                "scanner_type": scanner_type,
+                "target": safe_target,
+                "mode": "requires_scope_verification",
+            }
         )
 
         approval = create_approval_request(
@@ -75,13 +118,8 @@ def run_security_agent(
             requested_by=user,
             requested_agent=AGENT_NAME,
             tool_name=tool_name,
-            action_description=f"ขออนุมัติสแกนความปลอดภัย ({'OWASP ZAP' if is_zap else 'Nmap'}) เป้าหมาย: {target}",
-            payload={
-                "tool_name": tool_name,
-                "target": target,
-                "scanner_type": "owasp_zap" if is_zap else "nmap",
-                "mode": "requires_scope_verification",
-            },
+            action_description=f"ขออนุมัติสแกนความปลอดภัย ({'OWASP ZAP' if is_zap else 'Nmap'}) เป้าหมาย: {safe_target}",
+            payload=canonical_payload,
             rationale="Security Agent ไม่สามารถเริ่มสแกนระบบจริงโดยไม่มีการกำหนด Scope และการอนุมัติจาก Project Owner",
             risk_level="Critical",
             impact_summary="อาจสร้างทราฟฟิกตรวจสอบไปยังเป้าหมาย ต้องตรวจสอบ Authorized Scan Scope ก่อน Execute",
@@ -89,15 +127,21 @@ def run_security_agent(
         )
         record_tool_outcome(
             db, execution_id=execution_id, agent_name=AGENT_NAME, tool_name=tool_name,
-            args={"target": target, "approval_id": approval.approval_id},
+            args={"target": safe_target, "scan_scope_id": matched_scope.id if matched_scope else None, "approval_id": approval.approval_id},
             approval_required=True, status="waiting_approval", approval_request_id=approval.id,
+        )
+        scope_line = (
+            f"- Scope ที่ตรงกัน: #{matched_scope.id} {matched_scope.scope_name}\n"
+            if matched_scope
+            else "- Scope: ยังไม่พบ Authorized Scan Scope ที่ครอบคลุมเป้าหมายนี้ (กรุณาสร้าง Scope ก่อน Execute)\n"
         )
         return AgentOutcome(
             reply_text=(
                 f"Security Agent จัดระดับคำขอนี้เป็น Critical และยังไม่เริ่มสแกนระบบจริง\n"
                 f"- สร้างคำขออนุมัติแล้ว: {approval.approval_id} (สถานะ: Pending)\n"
                 f"- เครื่องมือที่ขอใช้: {tool_name}\n"
-                f"- เป้าหมาย: {target}\n"
+                f"- เป้าหมาย: {safe_target}\n"
+                f"{scope_line}"
                 f"กรุณาให้ Project Owner ตรวจสอบ Scope และอนุมัติที่หน้า Human Approval Center ก่อนดำเนินการครับ"
             ),
             tools_used=[tool_name],

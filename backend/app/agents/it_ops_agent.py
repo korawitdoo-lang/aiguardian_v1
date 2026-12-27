@@ -21,6 +21,7 @@ from app.models.rbac import Role, RolePermission
 from app.models.security_ops import AgentExecution, SecurityEvent
 from app.models.user import User
 from app.services.audit_service import verify_audit_chain
+from app.services.dashboard_service import get_dashboard_summary_data
 from app.services.rbac_service import has_permission
 
 AGENT_NAME = "it_ops_agent"
@@ -110,35 +111,14 @@ def run_it_ops_agent(
             extra={"ticket_id": ticket.ticket_id},
         )
 
-    # 2) Dashboard KPI Summary
+    # 2) Dashboard KPI Summary (shared single source of truth with /api/v1/dashboard/summary)
     if any(k in low for k in ("ภาพรวม", "dashboard", "kpi", "สรุประบบ", "สถานะระบบ", "system health", "summary")):
         tool_name = "dashboard.summary"
         authorize_and_log_tool(
             db, execution_id=execution_id, agent_name=AGENT_NAME, tool_name=tool_name,
             user=user, args={"scope": "summary"}, request_id=request_id,
         )
-        total_assets = int(db.execute(select(func.count(ITAsset.id))).scalar_one())
-        open_tickets = int(
-            db.execute(select(func.count(ITTicket.id)).where(ITTicket.status.in_(["open", "in_progress", "pending_user"]))).scalar_one()
-        )
-        resolved_tickets = int(
-            db.execute(select(func.count(ITTicket.id)).where(ITTicket.status.in_(["resolved", "closed"]))).scalar_one()
-        )
-        sec_alerts = int(
-            db.execute(select(func.count(SecurityEvent.id)).where(SecurityEvent.security_status.in_(["open", "investigating", "remediation_pending"]))).scalar_one()
-        )
-        crit_vulns = int(
-            db.execute(select(func.count(SecurityEvent.id)).where(SecurityEvent.risk_level == "Critical", SecurityEvent.security_status != "closed")).scalar_one()
-        )
-        pending_approvals = int(
-            db.execute(select(func.count(ApprovalRequest.id)).where(ApprovalRequest.approval_status == "Pending")).scalar_one()
-        )
-        completed_tasks = int(
-            db.execute(select(func.count(AgentExecution.id)).where(AgentExecution.status == "completed")).scalar_one()
-        )
-        failed_tasks = int(
-            db.execute(select(func.count(AgentExecution.id)).where(AgentExecution.status == "failed")).scalar_one()
-        )
+        summary = get_dashboard_summary_data(db)
         record_tool_outcome(
             db, execution_id=execution_id, agent_name=AGENT_NAME, tool_name=tool_name,
             args={"scope": "summary"}, approval_required=False, status="completed",
@@ -146,12 +126,12 @@ def run_it_ops_agent(
         return AgentOutcome(
             reply_text=(
                 "สรุปข้อมูลจริงจากฐานข้อมูลระบบ (Dashboard KPIs):\n"
-                f"- ทรัพย์สิน IT ทั้งหมด: {total_assets} รายการ\n"
-                f"- Ticket ที่เปิดอยู่: {open_tickets} | แก้ไขแล้ว: {resolved_tickets}\n"
-                f"- Security Alerts: {sec_alerts} | Critical: {crit_vulns}\n"
-                f"- คำขอรออนุมัติ (Pending Approvals): {pending_approvals} รายการ\n"
-                f"- งาน AI Agent สำเร็จ: {completed_tasks} | ล้มเหลว: {failed_tasks}\n"
-                f"- Active Agents: 3 (Orchestrator, IT Ops, Security)"
+                f"- ทรัพย์สิน IT ทั้งหมด: {summary.total_it_assets} รายการ\n"
+                f"- Ticket ที่เปิดอยู่: {summary.open_tickets} | แก้ไขแล้ว: {summary.resolved_tickets}\n"
+                f"- Security Alerts: {summary.security_alerts} | Critical: {summary.critical_vulnerabilities}\n"
+                f"- คำขอรออนุมัติ (Pending Approvals): {summary.pending_approvals} รายการ\n"
+                f"- งาน AI Agent สำเร็จ: {summary.completed_agent_tasks} | ล้มเหลว: {summary.failed_agent_tasks}\n"
+                f"- Active Agents: {summary.active_agents} (Orchestrator, IT Ops, Security)"
             ),
             tools_used=[tool_name],
             data_source="internal_db",

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.core.security import utcnow
 from app.models.security_ops import AuthorizedScanScope, SecurityEvent
 from app.models.user import User
@@ -255,6 +255,11 @@ def execute_approved_scan(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     settings = get_settings()
+    if settings.scanner_mode == "import_only":
+        raise ForbiddenError(
+            "Active scan execution is disabled when SCANNER_MODE=import_only; import XML reports via /scans/import instead"
+        )
+
     scope = db.execute(select(AuthorizedScanScope).where(AuthorizedScanScope.id == payload.scan_scope_id)).scalar_one_or_none()
     if scope is None:
         raise NotFoundError("Authorized scan scope not found")
@@ -275,24 +280,34 @@ def execute_approved_scan(
         execution_nonce=payload.execution_nonce,
     )
 
-    findings = run_mock_scan(payload.scanner_type, safe_target)
-    created_ids: list[str] = []
-    for f in findings:
-        ev = SecurityEvent(
-            event_id=f"SEC-{uuid.uuid4().hex[:8].upper()}",
-            event_type=f["event_type"],
-            source=f"{payload.scanner_type}:{settings.scanner_mode}",
-            target=f["target"],
-            scan_scope_id=scope.id,
-            risk_level=f["risk_level"],
-            recommended_action=f["recommended_action"],
-            scan_result_json=f["details"],
-            security_status="open",
-            detection_date=utcnow(),
+    try:
+        findings = run_mock_scan(payload.scanner_type, safe_target)
+        created_ids: list[str] = []
+        for f in findings:
+            ev = SecurityEvent(
+                event_id=f"SEC-{uuid.uuid4().hex[:8].upper()}",
+                event_type=f["event_type"],
+                source=f"{payload.scanner_type}:{settings.scanner_mode}",
+                target=f["target"],
+                scan_scope_id=scope.id,
+                risk_level=f["risk_level"],
+                recommended_action=f["recommended_action"],
+                scan_result_json=f["details"],
+                security_status="open",
+                detection_date=utcnow(),
+            )
+            db.add(ev)
+            created_ids.append(ev.event_id)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        finalize_execution(
+            db,
+            approval_id=payload.approval_id,
+            succeeded=False,
+            result={"error": str(exc)[:300], "mode": settings.scanner_mode},
         )
-        db.add(ev)
-        created_ids.append(ev.event_id)
-    db.commit()
+        raise
 
     finalize_execution(
         db,

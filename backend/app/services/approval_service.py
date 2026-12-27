@@ -337,6 +337,8 @@ def resubmit_revision(
 ) -> ApprovalRequest:
     """Moves Revision Required -> Pending with a freshly hashed payload and new TTL."""
     req = get_approval_by_uid(db, approval_id, for_update=True)
+    if req.requested_by_id != actor.id and (actor.role is None or actor.role.code != "project_owner"):
+        raise ForbiddenError("Only the original requester or Project Owner may resubmit a revision")
     if req.approval_status != "Revision Required":
         raise ConflictError(f"Cannot resubmit request in status '{req.approval_status}'")
 
