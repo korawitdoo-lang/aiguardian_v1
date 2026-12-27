@@ -34,6 +34,8 @@
    - `FIELD_ENCRYPTION_KEY=<Fernet key>`
    - `FRONTEND_ORIGIN=https://<your-app>.vercel.app`
    - `SCANNER_MODE=import_only`
+   - `FORWARDED_ALLOW_IPS=*` *(เพื่อให้ Uvicorn อ่าน IP จริงจาก Railway edge proxy สำหรับ rate limiter)*
+   - `ENFORCE_TRUSTED_HOSTS=false` *(หรือตั้ง `true` พร้อม `TRUSTED_HOSTS=<your-backend>.up.railway.app,localhost,127.0.0.1`)*
    - `OPENAI_API_KEY=<optional — เฉพาะกรณีต้องการเปิดคำถามทั่วไปภายนอก>`
 4. หลัง Deploy ผ่าน ให้รัน Migration และสร้างบัญชี `project_owner` คนแรก (ผ่าน Railway Shell / CLI):
    ```bash

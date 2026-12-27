@@ -15,8 +15,12 @@ import type {
 } from '../types';
 
 const API_BASE = '/api/v1';
+const CSRF_COOKIE_NAME =
+  (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_CSRF_COOKIE_NAME ||
+  'std_guardian_csrf';
 
 let csrfTokenCache = '';
+let unauthorizedHandler: (() => void) | null = null;
 
 function readCookie(name: string): string {
   const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
@@ -28,7 +32,11 @@ export function setCsrfToken(token: string) {
 }
 
 export function getCsrfToken(): string {
-  return csrfTokenCache || readCookie('std_guardian_csrf');
+  return csrfTokenCache || readCookie(CSRF_COOKIE_NAME);
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -51,6 +59,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   });
 
   if (!res.ok) {
+    if (
+      res.status === 401 &&
+      unauthorizedHandler &&
+      !path.startsWith('/auth/login') &&
+      path !== '/auth/me'
+    ) {
+      csrfTokenCache = '';
+      unauthorizedHandler();
+    }
     let detail = `Request failed (${res.status})`;
     try {
       const data = (await res.json()) as { detail?: string | Array<{ msg?: string }> };
@@ -67,15 +84,39 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface LoginOutcome {
+  user: UserProfile | null;
+  mfaRequired: boolean;
+  mfaChallengeToken: string | null;
+}
+
 export const api = {
   healthReady: () =>
     request<{ status: string; environment: string; checks: { database: string; scanner_mode: string } }>(
       '/health/ready',
     ),
-  login: async (email: string, password: string) => {
-    const data = await request<{ user: UserProfile; csrf_token: string }>('/auth/login', {
+  login: async (email: string, password: string): Promise<LoginOutcome> => {
+    const data = await request<{
+      user: UserProfile | null;
+      csrf_token: string | null;
+      mfa_required?: boolean;
+      mfa_challenge_token?: string | null;
+    }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
+    });
+    if (data.mfa_required && data.mfa_challenge_token) {
+      return { user: null, mfaRequired: true, mfaChallengeToken: data.mfa_challenge_token };
+    }
+    if (data.csrf_token) {
+      setCsrfToken(data.csrf_token);
+    }
+    return { user: data.user, mfaRequired: false, mfaChallengeToken: null };
+  },
+  loginMfa: async (mfaChallengeToken: string, code: string): Promise<UserProfile> => {
+    const data = await request<{ user: UserProfile; csrf_token: string }>('/auth/login/mfa', {
+      method: 'POST',
+      body: JSON.stringify({ mfa_challenge_token: mfaChallengeToken, code }),
     });
     setCsrfToken(data.csrf_token);
     return data.user;

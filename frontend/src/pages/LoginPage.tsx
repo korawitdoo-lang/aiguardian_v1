@@ -5,10 +5,12 @@ import { BrandMark } from '../components/BrandMark';
 import { useAuth } from '../stores/AuthContext';
 
 export const LoginPage: React.FC = () => {
-  const { login } = useAuth();
+  const { login, loginMfa } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -18,7 +20,17 @@ export const LoginPage: React.FC = () => {
     setError('');
     setLoading(true);
     try {
-      await login(email, password);
+      if (mfaChallengeToken) {
+        await loginMfa(mfaChallengeToken, mfaCode.trim());
+        navigate('/dashboard');
+        return;
+      }
+      const outcome = await login(email, password);
+      if (outcome.mfaRequired && outcome.mfaChallengeToken) {
+        setMfaChallengeToken(outcome.mfaChallengeToken);
+        setMfaCode('');
+        return;
+      }
       navigate('/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ไม่สามารถเข้าสู่ระบบได้');
@@ -131,54 +143,92 @@ export const LoginPage: React.FC = () => {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="email" className="mb-1.5 block text-[11.5px] font-semibold text-navy/80">
-                อีเมลองค์กร
-              </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            {mfaChallengeToken ? (
+              <div>
+                <label htmlFor="mfaCode" className="mb-1.5 block text-[11.5px] font-semibold text-navy/80">
+                  รหัสยืนยันตัวตน MFA (6 หลัก)
+                </label>
                 <input
-                  id="email"
-                  type="email"
+                  id="mfaCode"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="\d{6,8}"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@stdproduction.co.th"
-                  className="ent-input py-2.5 pl-10"
-                  autoComplete="email"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="password" className="mb-1.5 block text-[11.5px] font-semibold text-navy/80">
-                รหัสผ่าน
-              </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  id="password"
-                  type={showPw ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
-                  className="ent-input py-2.5 pl-10 pr-10"
-                  autoComplete="current-password"
+                  autoFocus
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                  placeholder="000000"
+                  className="ent-input py-2.5 text-center font-mono text-lg tracking-[0.35em]"
+                  autoComplete="one-time-code"
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPw((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:text-navy"
-                  aria-label="Toggle password visibility"
+                  onClick={() => {
+                    setMfaChallengeToken(null);
+                    setMfaCode('');
+                    setError('');
+                  }}
+                  className="mt-2 text-xs font-medium text-cyanBrand-dark hover:underline"
                 >
-                  {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  ← กลับไปแก้ไขอีเมล / รหัสผ่าน
                 </button>
               </div>
-            </div>
+            ) : (
+              <>
+                <div>
+                  <label htmlFor="email" className="mb-1.5 block text-[11.5px] font-semibold text-navy/80">
+                    อีเมลองค์กร
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="email"
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@stdproduction.co.th"
+                      className="ent-input py-2.5 pl-10"
+                      autoComplete="email"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="password" className="mb-1.5 block text-[11.5px] font-semibold text-navy/80">
+                    รหัสผ่าน
+                  </label>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="password"
+                      type={showPw ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••••••"
+                      className="ent-input py-2.5 pl-10 pr-10"
+                      autoComplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPw((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:text-navy"
+                      aria-label="Toggle password visibility"
+                    >
+                      {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
 
             <button type="submit" disabled={loading} className="ent-btn-primary mt-2 w-full py-2.5 text-[14px]">
-              {loading ? 'กำลังตรวจสอบสิทธิ์...' : 'เข้าสู่ระบบ'}
+              {loading
+                ? 'กำลังตรวจสอบสิทธิ์...'
+                : mfaChallengeToken
+                  ? 'ยืนยันรหัส MFA'
+                  : 'เข้าสู่ระบบ'}
             </button>
           </form>
 

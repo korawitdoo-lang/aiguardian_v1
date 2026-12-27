@@ -32,8 +32,15 @@ class UserProfileResponse(BaseModel):
 
 
 class LoginResponse(BaseModel):
-    user: UserProfileResponse
-    csrf_token: str
+    user: UserProfileResponse | None = None
+    csrf_token: str | None = None
+    mfa_required: bool = False
+    mfa_challenge_token: str | None = None
+
+
+class MfaLoginRequest(StrictSchema):
+    mfa_challenge_token: str = Field(min_length=20, max_length=512)
+    code: str = Field(min_length=6, max_length=8, pattern=r"^\d+$")
 
 
 class MfaSetupResponse(BaseModel):

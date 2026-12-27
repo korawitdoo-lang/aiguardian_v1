@@ -1,27 +1,34 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { I18nProvider } from './i18n';
 import { EnterpriseLayout } from './layouts/EnterpriseLayout';
-import { AgentHistoryPage } from './pages/AgentHistoryPage';
-import { ApprovalsPage } from './pages/ApprovalsPage';
-import { AssetsPage } from './pages/AssetsPage';
-import { AuditLogPage } from './pages/AuditLogPage';
-import { ChatbotPage } from './pages/ChatbotPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { HelpdeskPage } from './pages/HelpdeskPage';
-import { ItOpsCenterPage } from './pages/ItOpsCenterPage';
-import { KnowledgeBasePage } from './pages/KnowledgeBasePage';
 import { LoginPage } from './pages/LoginPage';
-import { OrchestratorPage } from './pages/OrchestratorPage';
-import { QrScannerPage } from './pages/QrScannerPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { RolesPage } from './pages/RolesPage';
-import { SecurityCenterPage } from './pages/SecurityCenterPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { UsersPage } from './pages/UsersPage';
-import { VulnerabilitiesPage } from './pages/VulnerabilitiesPage';
 import { AuthProvider, useAuth } from './stores/AuthContext';
 import { ThemeProvider } from './stores/ThemeContext';
+
+const AgentHistoryPage = lazy(() => import('./pages/AgentHistoryPage').then((m) => ({ default: m.AgentHistoryPage })));
+const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })));
+const AssetsPage = lazy(() => import('./pages/AssetsPage').then((m) => ({ default: m.AssetsPage })));
+const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((m) => ({ default: m.AuditLogPage })));
+const ChatbotPage = lazy(() => import('./pages/ChatbotPage').then((m) => ({ default: m.ChatbotPage })));
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const HelpdeskPage = lazy(() => import('./pages/HelpdeskPage').then((m) => ({ default: m.HelpdeskPage })));
+const ItOpsCenterPage = lazy(() => import('./pages/ItOpsCenterPage').then((m) => ({ default: m.ItOpsCenterPage })));
+const KnowledgeBasePage = lazy(() => import('./pages/KnowledgeBasePage').then((m) => ({ default: m.KnowledgeBasePage })));
+const OrchestratorPage = lazy(() => import('./pages/OrchestratorPage').then((m) => ({ default: m.OrchestratorPage })));
+const QrScannerPage = lazy(() => import('./pages/QrScannerPage').then((m) => ({ default: m.QrScannerPage })));
+const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
+const RolesPage = lazy(() => import('./pages/RolesPage').then((m) => ({ default: m.RolesPage })));
+const SecurityCenterPage = lazy(() => import('./pages/SecurityCenterPage').then((m) => ({ default: m.SecurityCenterPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
+const VulnerabilitiesPage = lazy(() => import('./pages/VulnerabilitiesPage').then((m) => ({ default: m.VulnerabilitiesPage })));
+
+const PageFallback = () => (
+  <div className="flex min-h-[240px] items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+    กำลังโหลดหน้าจอ...
+  </div>
+);
 
 function ProtectedShell() {
   const { user, loadingSession } = useAuth();
@@ -33,7 +40,11 @@ function ProtectedShell() {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
-  return <EnterpriseLayout />;
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <EnterpriseLayout />
+    </Suspense>
+  );
 }
 
 export const App: React.FC = () => (

@@ -5,7 +5,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
@@ -64,22 +64,25 @@ def _chunk_text(content: str, chunk_size: int = 500) -> list[str]:
 
 
 def search_kb_chunks_for_user(db: Session, *, user: User, query: str, top_k: int = 5) -> list[KBSearchResult]:
-    """ACL-filtered RAG chunk retrieval (filters min_role_code + department BEFORE returning to LLM)."""
+    """ACL-filtered RAG chunk retrieval (filters min_role_code + department in SQL BEFORE returning to LLM)."""
     allowed_roles = allowed_role_codes_for(user.role.code)
     stmt = (
         select(KBChunk)
         .options(joinedload(KBChunk.document))
         .where(KBChunk.min_role_code.in_(allowed_roles))
-        .order_by(KBChunk.id.asc())
     )
-    rows = db.execute(stmt).scalars().all()
+    if user.role.code != "project_owner":
+        stmt = stmt.where(
+            or_(
+                KBChunk.department_scope == "All",
+                func.lower(KBChunk.department_scope) == user.department.lower(),
+            )
+        )
+    rows = db.execute(stmt.order_by(KBChunk.id.asc()).limit(1000)).scalars().all()
     q_terms = [t for t in query.lower().split() if len(t) >= 2]
 
     scored: list[tuple[int, KBChunk]] = []
     for chunk in rows:
-        dept = chunk.department_scope
-        if dept != "All" and dept.lower() != user.department.lower() and user.role.code != "project_owner":
-            continue
         haystack = f"{chunk.document.title} {chunk.document.category} {chunk.content_text}".lower()
         score = sum(1 for term in q_terms if term in haystack)
         if score > 0:

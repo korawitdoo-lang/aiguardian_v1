@@ -69,35 +69,36 @@ def security_report(
 @router.get("/export")
 def export_report_csv(
     report_type: Literal["tickets", "assets", "security"] = Query(default="tickets"),
+    max_rows: int = Query(default=10000, ge=1, le=50000),
     _: User = Depends(require_permission("reports:read")),
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
+    def _row_to_csv(values: tuple[Any, ...]) -> str:
+        buf = io.StringIO()
+        csv.writer(buf).writerow([sanitize_spreadsheet_cell(x) for x in values])
+        return buf.getvalue()
 
-    if report_type == "assets":
-        writer.writerow(["asset_id", "asset_name", "asset_type", "serial_number", "ip_address", "department", "status"])
-        for a in db.execute(select(ITAsset).order_by(ITAsset.id.asc())).scalars().all():
-            writer.writerow(
-                [sanitize_spreadsheet_cell(x) for x in (a.asset_id, a.asset_name, a.asset_type, a.serial_number, a.ip_address, a.department, a.asset_status)]
-            )
-    elif report_type == "security":
-        writer.writerow(["event_id", "event_type", "source", "target", "risk_level", "status", "recommended_action"])
-        for e in db.execute(select(SecurityEvent).order_by(SecurityEvent.id.asc())).scalars().all():
-            writer.writerow(
-                [sanitize_spreadsheet_cell(x) for x in (e.event_id, e.event_type, e.source, e.target, e.risk_level, e.security_status, e.recommended_action)]
-            )
-    else:
-        writer.writerow(["ticket_id", "department", "category", "priority", "status", "description"])
-        for t in db.execute(select(ITTicket).order_by(ITTicket.id.asc())).scalars().all():
-            writer.writerow(
-                [sanitize_spreadsheet_cell(x) for x in (t.ticket_id, t.department, t.problem_category, t.priority, t.status, t.description)]
-            )
+    def _stream():
+        yield "\ufeff"
+        if report_type == "assets":
+            yield _row_to_csv(("asset_id", "asset_name", "asset_type", "serial_number", "ip_address", "department", "status"))
+            stmt = select(ITAsset).order_by(ITAsset.id.asc()).limit(max_rows).execution_options(yield_per=500)
+            for a in db.execute(stmt).scalars():
+                yield _row_to_csv((a.asset_id, a.asset_name, a.asset_type, a.serial_number, a.ip_address, a.department, a.asset_status))
+        elif report_type == "security":
+            yield _row_to_csv(("event_id", "event_type", "source", "target", "risk_level", "status", "recommended_action"))
+            stmt = select(SecurityEvent).order_by(SecurityEvent.id.asc()).limit(max_rows).execution_options(yield_per=500)
+            for e in db.execute(stmt).scalars():
+                yield _row_to_csv((e.event_id, e.event_type, e.source, e.target, e.risk_level, e.security_status, e.recommended_action))
+        else:
+            yield _row_to_csv(("ticket_id", "department", "category", "priority", "status", "description"))
+            stmt = select(ITTicket).order_by(ITTicket.id.asc()).limit(max_rows).execution_options(yield_per=500)
+            for t in db.execute(stmt).scalars():
+                yield _row_to_csv((t.ticket_id, t.department, t.problem_category, t.priority, t.status, t.description))
 
-    buffer.seek(0)
     filename = f"std_guardian_{report_type}_report.csv"
     return StreamingResponse(
-        iter(["\ufeff" + buffer.getvalue()]),
+        _stream(),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

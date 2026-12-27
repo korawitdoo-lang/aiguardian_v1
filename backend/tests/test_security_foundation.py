@@ -234,3 +234,60 @@ def test_expired_approval_cannot_be_approved(db_session: Session) -> None:
         select(ApprovalRequest).where(ApprovalRequest.approval_id == req.approval_id)
     ).scalar_one()
     assert refreshed.approval_status == "Expired"
+
+
+def test_mfa_step_up_login_enforced_when_enabled(client: TestClient, db_session: Session) -> None:
+    import pyotp
+
+    csrf = _login(client, "owner@stdproduction.co.th", "OwnerStrong!2026")
+    setup = client.post("/api/v1/auth/mfa/setup", headers={"X-CSRF-Token": csrf})
+    assert setup.status_code == 200
+    secret = setup.json()["secret"]
+    totp = pyotp.TOTP(secret)
+
+    enable = client.post("/api/v1/auth/mfa/enable", headers={"X-CSRF-Token": csrf}, json={"code": totp.now()})
+    assert enable.status_code == 200
+    client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
+
+    # Password alone MUST return MFA challenge and MUST NOT issue a session cookie
+    step1 = client.post("/api/v1/auth/login", json={"email": "owner@stdproduction.co.th", "password": "OwnerStrong!2026"})
+    assert step1.status_code == 200
+    body1 = step1.json()
+    assert body1["mfa_required"] is True
+    assert body1["mfa_challenge_token"]
+    assert body1["user"] is None
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+    # Wrong TOTP code MUST fail
+    bad = client.post(
+        "/api/v1/auth/login/mfa",
+        json={"mfa_challenge_token": body1["mfa_challenge_token"], "code": "000000"},
+    )
+    if totp.now() != "000000":
+        assert bad.status_code == 401
+
+    # Valid TOTP code completes login and issues session + CSRF cookies
+    step2 = client.post(
+        "/api/v1/auth/login/mfa",
+        json={"mfa_challenge_token": body1["mfa_challenge_token"], "code": totp.now()},
+    )
+    assert step2.status_code == 200, step2.text
+    assert step2.json()["user"]["role_code"] == "project_owner"
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+
+def test_rate_limiter_prunes_stale_buckets(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.middleware.rate_limit import SlidingWindowRateLimiter
+
+    clock = [100.0]
+    monkeypatch.setattr("app.middleware.rate_limit.time.monotonic", lambda: clock[0])
+
+    limiter = SlidingWindowRateLimiter(prune_interval=2, max_buckets_before_prune=100)
+    assert limiter.allow("old-ip", 5, window_seconds=60)[0] is True
+    assert limiter.bucket_count() == 1
+
+    # Advance past the 60s sliding window so "old-ip" expires
+    clock[0] = 161.0
+    assert limiter.allow("new-ip", 5, window_seconds=60)[0] is True
+    # Pruning ran on the 2nd call, evicting the expired bucket ("old-ip")
+    assert limiter.bucket_count() == 1

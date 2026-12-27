@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api, setCsrfToken } from '../services/api';
+import { api, setCsrfToken, setUnauthorizedHandler, type LoginOutcome } from '../services/api';
 import type { UserProfile } from '../types';
 
 interface AuthContextValue {
@@ -8,7 +8,8 @@ interface AuthContextValue {
   backendConnected: boolean;
   pendingApprovalCount: number;
   refreshPendingCount: () => Promise<void>;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<LoginOutcome>;
+  loginMfa: (challengeToken: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -18,7 +19,8 @@ const AuthContext = createContext<AuthContextValue>({
   backendConnected: false,
   pendingApprovalCount: 0,
   refreshPendingCount: async () => undefined,
-  login: async () => undefined,
+  login: async () => ({ user: null, mfaRequired: false, mfaChallengeToken: null }),
+  loginMfa: async () => undefined,
   logout: async () => undefined,
 });
 
@@ -27,6 +29,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loadingSession, setLoadingSession] = useState(true);
   const [backendConnected, setBackendConnected] = useState(false);
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
+
+  const clearSessionState = useCallback(() => {
+    setCsrfToken('');
+    setUser(null);
+    setBackendConnected(false);
+    setPendingApprovalCount(0);
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(clearSessionState);
+    return () => setUnauthorizedHandler(null);
+  }, [clearSessionState]);
 
   const refreshPendingCount = useCallback(async () => {
     try {
@@ -60,8 +74,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshPendingCount]);
 
-  const login = async (email: string, password: string) => {
-    const profile = await api.login(email, password);
+  const login = async (email: string, password: string): Promise<LoginOutcome> => {
+    const outcome = await api.login(email, password);
+    if (!outcome.mfaRequired && outcome.user) {
+      setUser(outcome.user);
+      setBackendConnected(true);
+      await refreshPendingCount();
+    }
+    return outcome;
+  };
+
+  const loginMfa = async (challengeToken: string, code: string) => {
+    const profile = await api.loginMfa(challengeToken, code);
     setUser(profile);
     setBackendConnected(true);
     await refreshPendingCount();
@@ -75,10 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // clear local state regardless
       }
     }
-    setCsrfToken('');
-    setUser(null);
-    setBackendConnected(false);
-    setPendingApprovalCount(0);
+    clearSessionState();
   };
 
   return (
@@ -90,6 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         pendingApprovalCount,
         refreshPendingCount,
         login,
+        loginMfa,
         logout,
       }}
     >

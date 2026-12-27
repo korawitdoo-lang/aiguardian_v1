@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.v1 import approvals, assets, audit, auth, chat, dashboard, health, kb, reports, roles, security as security_api, settings as settings_api, tickets, users
 from app.core.config import get_settings
@@ -34,6 +35,10 @@ def create_app() -> FastAPI:
     app.add_middleware(CSRFProtectionMiddleware)
     app.add_middleware(RateLimitMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
+    if settings.enforce_trusted_hosts:
+        allowed_hosts = [h.strip() for h in settings.trusted_hosts.split(",") if h.strip()]
+        if allowed_hosts:
+            app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

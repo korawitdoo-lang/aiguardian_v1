@@ -13,14 +13,31 @@ from app.core.config import get_settings
 
 
 class SlidingWindowRateLimiter:
-    def __init__(self) -> None:
+    def __init__(self, *, prune_interval: int = 256, max_buckets_before_prune: int = 1024) -> None:
         self._buckets: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
+        self._ops = 0
+        self._prune_interval = prune_interval
+        self._max_buckets_before_prune = max_buckets_before_prune
+
+    def _prune_stale(self, now: float, window_seconds: int) -> None:
+        cutoff = now - window_seconds
+        stale_keys = []
+        for key, dq in self._buckets.items():
+            while dq and dq[0] <= cutoff:
+                dq.popleft()
+            if not dq:
+                stale_keys.append(key)
+        for key in stale_keys:
+            del self._buckets[key]
 
     def allow(self, key: str, limit: int, window_seconds: int = 60) -> tuple[bool, int]:
         now = time.monotonic()
         cutoff = now - window_seconds
         with self._lock:
+            self._ops += 1
+            if self._ops % self._prune_interval == 0 or len(self._buckets) > self._max_buckets_before_prune:
+                self._prune_stale(now, window_seconds)
             dq = self._buckets[key]
             while dq and dq[0] <= cutoff:
                 dq.popleft()
@@ -30,9 +47,14 @@ class SlidingWindowRateLimiter:
             dq.append(now)
             return True, 0
 
+    def bucket_count(self) -> int:
+        with self._lock:
+            return len(self._buckets)
+
     def reset(self) -> None:
         with self._lock:
             self._buckets.clear()
+            self._ops = 0
 
 
 rate_limiter = SlidingWindowRateLimiter()

@@ -12,7 +12,13 @@ from app.core.security import constant_time_equals, sha256_hex
 from app.models.user import UserSession
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-EXEMPT_PATHS = frozenset({"/api/v1/auth/login", "/api/v1/auth/csrf", "/api/v1/health/live", "/api/v1/health/ready"})
+EXEMPT_PATHS = frozenset({
+    "/api/v1/auth/login",
+    "/api/v1/auth/login/mfa",
+    "/api/v1/auth/csrf",
+    "/api/v1/health/live",
+    "/api/v1/health/ready",
+})
 
 
 class CSRFProtectionMiddleware(BaseHTTPMiddleware):

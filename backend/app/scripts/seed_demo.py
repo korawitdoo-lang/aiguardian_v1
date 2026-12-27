@@ -30,7 +30,11 @@ def run_demo_seed(db: Session, *, allow_env: tuple[str, ...] = ("demo", "test"))
     roles = {r.code: r for r in db.execute(select(Role)).scalars().all()}
 
     demo_admin_email = os.getenv("DEMO_ADMIN_EMAIL", "owner@stdproduction.co.th").strip().lower()
-    default_password = os.getenv("DEMO_SEED_PASSWORD", "DemoPass!2026")
+    default_password = os.getenv("DEMO_SEED_PASSWORD", "")
+    if len(default_password) < 8:
+        raise RuntimeError(
+            "DEMO_SEED_PASSWORD environment variable must be set (minimum 8 characters) before running seed_demo."
+        )
     demo_users = [
         ("DEMO-001", "Project Owner (Demo)", "IT Executive", "IT Director", demo_admin_email, "project_owner"),
         ("DEMO-002", "Somchai K. (Demo)", "IT Security", "Security Lead", "security@stdproduction.co.th", "security_admin"),

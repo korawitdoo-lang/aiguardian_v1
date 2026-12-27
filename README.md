@@ -24,10 +24,10 @@ Owner: **STD PRODUCTION IT DEPARTMENT** (บริษัท STD PRODUCTION จ�
 
 ## เอกสารสถาปัตยกรรมและข้อกำหนด (Phase 1)
 
-- [PROJECT PROMPT.pdf](PROJECT%20PROMPT.pdf) — ข้อกำหนดต้นฉบับจาก Project Owner (19 หน้า)
+- เอกสารต้นฉบับ `PROJECT PROMPT.pdf` เก็บไว้เฉพาะภายในองค์กร (ถูกยกเว้นจาก GitHub ใน `.gitignore`)
 - [docs/SRS.md](docs/SRS.md) — ข้อกำหนดซอฟต์แวร์ (Software Requirements Specification) และ Traceability Matrix
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — สถาปัตยกรรมระบบ, Multi-Agent Workflow, API Overview และ Design System
-- [docs/DATABASE_ERD.md](docs/DATABASE_ERD.md) — ออกแบบฐานข้อมูล MySQL 8.x (ERD + Data Dictionary)
+- [docs/DATABASE_ERD.md](docs/DATABASE_ERD.md) — ออกแบบฐานข้อมูล PostgreSQL 16 (ERD + Data Dictionary)
 - [docs/SECURITY_POLICY.md](docs/SECURITY_POLICY.md) — นโยบายความปลอดภัย (Security by Design 16 ข้อ), RBAC, Prompt Injection, PDPA และ Scanner Containment
 - [docs/APPROVAL_WORKFLOW.md](docs/APPROVAL_WORKFLOW.md) — ข้อกำหนด Human-in-the-Loop, Approval State Machine และ Payload Binding
 - [docs/PHASE_GATE_CHECKLIST.md](docs/PHASE_GATE_CHECKLIST.md) — แบบฟอร์มตรวจรับ Phase 0–1 และการตัดสินใจที่รอ Project Owner ยืนยันก่อนเริ่ม Phase 2
@@ -46,8 +46,8 @@ Owner: **STD PRODUCTION IT DEPARTMENT** (บริษัท STD PRODUCTION จ�
 ## Tech Stack (Baseline)
 
 - **Frontend:** React + TypeScript + Vite + Tailwind CSS
-- **Backend:** Python 3.12 (Docker) + FastAPI + LangGraph
-- **Database & Vector:** PostgreSQL 16 *(เปลี่ยนจาก MySQL ตามอนุมัติ Project Owner วันที่ 2026-12-21, รองรับ pgAdmin)* + Alembic, ChromaDB (RAG with ACL metadata)
-- **AI Integration:** OpenAI API (Backend-only + PII redaction)
+- **Backend:** Python 3.12 (Docker) + FastAPI (Structured Multi-Agent Orchestrator)
+- **Database & RAG:** PostgreSQL 16 *(เปลี่ยนจาก MySQL ตามอนุมัติ Project Owner วันที่ 2026-12-21, รองรับ pgAdmin)* + Alembic, ACL-enforced KB retrieval *(ChromaDB vector store & LangGraph อยู่ในแผนขยายระยะถัดไป)*
+- **AI Integration:** OpenAI API (Backend-only + PII redaction, opt-in สำหรับคำถามทั่วไปภายนอก)
 - **Security Tools:** Nmap & OWASP ZAP (isolated runner, authorized scope allowlist only)
-- **Deployment:** Docker Compose (`demo` & `prod` profiles)
+- **Deployment:** Docker Compose (`demo` & `prod` profiles) และ GitHub + Railway + Vercel
