@@ -109,36 +109,35 @@ def list_documents(
     db: Session = Depends(get_db),
 ) -> list[KBDocumentResponse]:
     allowed_roles = allowed_role_codes_for(user.role.code)
-    docs = (
-        db.execute(
-            select(KBDocument)
-            .options(joinedload(KBDocument.chunks))
-            .where(KBDocument.min_role_code.in_(allowed_roles))
-            .order_by(KBDocument.id.desc())
-            .limit(limit)
-        )
-        .unique()
-        .scalars()
-        .all()
+    stmt = (
+        select(KBDocument, func.count(KBChunk.id).label("chunk_count"))
+        .outerjoin(KBChunk, KBChunk.document_id == KBDocument.id)
+        .where(KBDocument.min_role_code.in_(allowed_roles))
     )
-    results: list[KBDocumentResponse] = []
-    for d in docs:
-        if d.department_scope != "All" and d.department_scope.lower() != user.department.lower() and user.role.code != "project_owner":
-            continue
-        results.append(
-            KBDocumentResponse(
-                doc_uuid=d.doc_uuid,
-                title=d.title,
-                category=d.category,
-                file_name=d.file_name,
-                min_role_code=d.min_role_code,
-                department_scope=d.department_scope,
-                index_status=d.index_status,
-                chunk_count=len(d.chunks),
-                created_at=d.created_at,
+    if user.role.code != "project_owner":
+        stmt = stmt.where(
+            or_(
+                KBDocument.department_scope == "All",
+                func.lower(KBDocument.department_scope) == user.department.lower(),
             )
         )
-    return results
+    rows = db.execute(
+        stmt.group_by(KBDocument.id).order_by(KBDocument.id.desc()).limit(limit)
+    ).all()
+    return [
+        KBDocumentResponse(
+            doc_uuid=doc.doc_uuid,
+            title=doc.title,
+            category=doc.category,
+            file_name=doc.file_name,
+            min_role_code=doc.min_role_code,
+            department_scope=doc.department_scope,
+            index_status=doc.index_status,
+            chunk_count=int(chunk_count or 0),
+            created_at=doc.created_at,
+        )
+        for doc, chunk_count in rows
+    ]
 
 
 @router.post("/documents", response_model=KBDocumentResponse, status_code=201)

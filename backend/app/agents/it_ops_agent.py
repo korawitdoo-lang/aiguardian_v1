@@ -182,11 +182,20 @@ def run_it_ops_agent(
         )
         if wants_roles:
             roles = db.execute(select(Role).order_by(Role.id.asc())).scalars().all()
-            lines = []
-            for r in roles:
-                pcount = int(db.execute(select(func.count(RolePermission.permission_id)).where(RolePermission.role_id == r.id)).scalar_one())
-                ucount = int(db.execute(select(func.count(User.id)).where(User.role_id == r.id)).scalar_one())
-                lines.append(f"- {r.code} ({r.name}): {pcount} สิทธิ์ | {ucount} ผู้ใช้")
+            perm_counts = dict(
+                db.execute(
+                    select(RolePermission.role_id, func.count(RolePermission.permission_id)).group_by(
+                        RolePermission.role_id
+                    )
+                ).all()
+            )
+            user_counts = dict(
+                db.execute(select(User.role_id, func.count(User.id)).group_by(User.role_id)).all()
+            )
+            lines = [
+                f"- {r.code} ({r.name}): {int(perm_counts.get(r.id, 0))} สิทธิ์ | {int(user_counts.get(r.id, 0))} ผู้ใช้"
+                for r in roles
+            ]
             record_tool_outcome(
                 db, execution_id=execution_id, agent_name=AGENT_NAME, tool_name=tool_name,
                 args={"roles": len(roles)}, approval_required=False, status="completed",

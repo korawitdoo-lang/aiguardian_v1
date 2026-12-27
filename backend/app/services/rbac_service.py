@@ -113,13 +113,23 @@ def seed_default_rbac(db: Session) -> None:
     db.commit()
 
 
+_LAST_SEEN_WRITE_INTERVAL_SECONDS = 60
+
+
 def get_user_permission_codes(db: Session, role_id: int) -> set[str]:
+    # Per-request SQLAlchemy Session cache avoids repeated JOINs within the same request
+    cache: dict[int, set[str]] = db.info.setdefault("_role_perm_cache", {})
+    cached = cache.get(role_id)
+    if cached is not None:
+        return cached
     rows = db.execute(
         select(Permission.code)
         .join(RolePermission, RolePermission.permission_id == Permission.id)
         .where(RolePermission.role_id == role_id)
     ).scalars().all()
-    return set(rows)
+    perms = set(rows)
+    cache[role_id] = perms
+    return perms
 
 
 def has_permission(db: Session, user: User, permission_code: str) -> bool:
@@ -159,8 +169,10 @@ def get_current_session(request: Request, db: Session = Depends(get_db)) -> User
     if session.user.account_status != "active":
         raise AuthError("Account is not active")
 
-    session.last_seen_at = now
-    db.commit()
+    # Throttle last_seen_at writes so concurrent GET requests avoid DB write-lock contention
+    if idle_elapsed >= _LAST_SEEN_WRITE_INTERVAL_SECONDS:
+        session.last_seen_at = now
+        db.commit()
     request.state.session = session
     request.state.user = session.user
     return session

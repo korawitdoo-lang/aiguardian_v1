@@ -1,5 +1,6 @@
 """AI Chatbot, Orchestrator runs, and Agent Execution History API endpoints."""
 
+from collections import defaultdict
 import uuid
 from datetime import datetime
 from typing import Any
@@ -182,25 +183,33 @@ def list_agent_history(
     execs = db.execute(
         select(AgentExecution).order_by(AgentExecution.started_at.desc()).limit(limit)
     ).scalars().all()
-    results: list[AgentExecutionResponse] = []
-    for ex in execs:
-        tool_names = db.execute(
-            select(ToolInvocation.tool_name).where(ToolInvocation.execution_id == ex.id)
-        ).scalars().all()
-        results.append(
-            AgentExecutionResponse(
-                id=ex.id,
-                execution_uuid=ex.execution_uuid,
-                triggered_by_id=ex.triggered_by_id,
-                orchestrator_plan=ex.orchestrator_plan,
-                selected_agent=ex.selected_agent,
-                status=ex.status,
-                risk_level=ex.risk_level,
-                summary_output=ex.summary_output,
-                error_message=ex.error_message,
-                started_at=ex.started_at,
-                finished_at=ex.finished_at,
-                tools=list(tool_names),
-            )
+    if not execs:
+        return []
+
+    # Batch-load all tool invocations in 1 query instead of N+1
+    exec_ids = [ex.id for ex in execs]
+    tools_by_exec: dict[int, list[str]] = defaultdict(list)
+    for exec_id, tool_name in db.execute(
+        select(ToolInvocation.execution_id, ToolInvocation.tool_name).where(
+            ToolInvocation.execution_id.in_(exec_ids)
         )
-    return results
+    ).all():
+        tools_by_exec[exec_id].append(tool_name)
+
+    return [
+        AgentExecutionResponse(
+            id=ex.id,
+            execution_uuid=ex.execution_uuid,
+            triggered_by_id=ex.triggered_by_id,
+            orchestrator_plan=ex.orchestrator_plan,
+            selected_agent=ex.selected_agent,
+            status=ex.status,
+            risk_level=ex.risk_level,
+            summary_output=ex.summary_output,
+            error_message=ex.error_message,
+            started_at=ex.started_at,
+            finished_at=ex.finished_at,
+            tools=tools_by_exec.get(ex.id, []),
+        )
+        for ex in execs
+    ]

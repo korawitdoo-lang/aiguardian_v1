@@ -277,3 +277,22 @@ def test_llm_client_reads_encrypted_system_setting(db_session: Session) -> None:
     )
     db_session.commit()
     assert _resolve_openai_api_key(db_session) == "sk-from-db-settings-9999"
+
+
+def test_batched_roles_and_session_permission_cache(client: TestClient, db_session: Session) -> None:
+    from app.models import Role
+    from app.services.rbac_service import get_user_permission_codes
+
+    _login(client, "owner@stdproduction.co.th", "OwnerStrong!2026")
+    roles = client.get("/api/v1/admin/roles").json()
+    by_code = {r["code"]: r for r in roles}
+    assert by_code["project_owner"]["user_count"] == 1
+    assert len(by_code["project_owner"]["permissions"]) >= 20
+    assert by_code["employee"]["user_count"] == 1
+
+    # Verify per-session permission cache populates and reuses without re-querying
+    po = db_session.execute(select(Role).where(Role.code == "project_owner")).scalar_one()
+    p1 = get_user_permission_codes(db_session, po.id)
+    p2 = get_user_permission_codes(db_session, po.id)
+    assert p1 is p2
+    assert "approval:decide" in p1

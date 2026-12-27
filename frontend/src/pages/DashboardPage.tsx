@@ -36,7 +36,7 @@ import type { ApprovalItem } from '../types';
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const { refreshPendingCount } = useAuth();
+  const { syncCounts } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [kpis, setKpis] = useState({
@@ -92,7 +92,7 @@ export const DashboardPage: React.FC = () => {
         charts.ticket_status_breakdown.map((item) => ({ status: item.name, count: item.value })),
       );
       setPendingList(approvals.slice(0, 3));
-      void refreshPendingCount();
+      syncCounts(summary.pending_approvals, summary.open_tickets);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูล Dashboard ได้');
     } finally {

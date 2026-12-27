@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     enforce_trusted_hosts: bool = False
 
     database_url: str = "postgresql+psycopg://guardian_app:dev@localhost:5432/std_guardian_demo"
+    db_pool_size: int = 10
+    db_max_overflow: int = 10
+    db_pool_timeout: int = 30
 
     # Security & sessions
     session_secret_key: str = "dev-only-session-secret-change-before-production-0000"

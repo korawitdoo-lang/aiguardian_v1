@@ -9,6 +9,7 @@ interface AuthContextValue {
   pendingApprovalCount: number;
   openTicketCount: number;
   refreshPendingCount: () => Promise<void>;
+  syncCounts: (pendingApprovals: number, openTickets: number) => void;
   login: (email: string, password: string) => Promise<LoginOutcome>;
   loginMfa: (challengeToken: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -21,6 +22,7 @@ const AuthContext = createContext<AuthContextValue>({
   pendingApprovalCount: 0,
   openTicketCount: 0,
   refreshPendingCount: async () => undefined,
+  syncCounts: () => undefined,
   login: async () => ({ user: null, mfaRequired: false, mfaChallengeToken: null }),
   loginMfa: async () => undefined,
   logout: async () => undefined,
@@ -46,15 +48,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, [clearSessionState]);
 
+  const syncCounts = useCallback((pendingApprovals: number, openTickets: number) => {
+    setPendingApprovalCount(pendingApprovals);
+    setOpenTicketCount(openTickets);
+  }, []);
+
   const refreshPendingCount = useCallback(async () => {
     try {
       const summary = await api.dashboardSummary();
-      setPendingApprovalCount(summary.pending_approvals);
-      setOpenTicketCount(summary.open_tickets);
+      syncCounts(summary.pending_approvals, summary.open_tickets);
     } catch {
       // ignore if user lacks permission
     }
-  }, []);
+  }, [syncCounts]);
 
   useEffect(() => {
     let active = true;
@@ -116,6 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         pendingApprovalCount,
         openTicketCount,
         refreshPendingCount,
+        syncCounts,
         login,
         loginMfa,
         logout,

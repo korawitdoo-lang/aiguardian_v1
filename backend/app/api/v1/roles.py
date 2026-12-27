@@ -1,4 +1,6 @@
-"""Roles & Permissions read endpoints."""
+"""Roles & Permissions read endpoints (batched queries — zero N+1)."""
+
+from collections import defaultdict
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
@@ -19,25 +21,29 @@ def list_roles(
     db: Session = Depends(get_db),
 ) -> list[RoleSummaryResponse]:
     roles = db.execute(select(Role).order_by(Role.id.asc())).scalars().all()
-    results: list[RoleSummaryResponse] = []
-    for role in roles:
-        perms = db.execute(
-            select(Permission.code)
-            .join(RolePermission, RolePermission.permission_id == Permission.id)
-            .where(RolePermission.role_id == role.id)
-            .order_by(Permission.code.asc())
-        ).scalars().all()
-        user_count = db.execute(
-            select(func.count(User.id)).where(User.role_id == role.id)
-        ).scalar_one()
-        results.append(
-            RoleSummaryResponse(
-                code=role.code,
-                name=role.name,
-                description=role.description,
-                is_system=role.is_system,
-                permissions=list(perms),
-                user_count=int(user_count),
-            )
+    if not roles:
+        return []
+
+    perms_by_role: dict[int, list[str]] = defaultdict(list)
+    for role_id, perm_code in db.execute(
+        select(RolePermission.role_id, Permission.code)
+        .join(Permission, RolePermission.permission_id == Permission.id)
+        .order_by(Permission.code.asc())
+    ).all():
+        perms_by_role[role_id].append(perm_code)
+
+    counts_by_role = dict(
+        db.execute(select(User.role_id, func.count(User.id)).group_by(User.role_id)).all()
+    )
+
+    return [
+        RoleSummaryResponse(
+            code=role.code,
+            name=role.name,
+            description=role.description,
+            is_system=role.is_system,
+            permissions=perms_by_role.get(role.id, []),
+            user_count=int(counts_by_role.get(role.id, 0)),
         )
-    return results
+        for role in roles
+    ]
